@@ -1,0 +1,20 @@
+<resources>
+    <string name="app_name">YOU DVD</string>
+    <string name="brand_tagline">International Video &amp; Creator Platform</string>
+    <string name="guest_mode_badge">Guest Mode</string>
+    <string name="local_backend_notice">Local Device Engine Active — Cloud sync, Google OAuth, SMS OTP, and live CDN require Firebase/GCP provisioning.</string>
+    <string name="cd_tubox_logo">YOU DVD logo</string>
+    <string name="cd_channel_avatar">Channel profile picture</string>
+    <string name="cd_channel_banner">Channel cover banner</string>
+    <string name="cd_video_thumbnail">Video thumbnail</string>
+    <string name="cd_edit_channel">Edit channel profile</string>
+    <string name="cd_back_navigation">Navigate back</string>
+    <string name="cd_menu_drawer">Open navigation menu</string>
+    <string name="cd_search_videos">Search videos and channels</string>
+    <string name="cd_notifications">Notifications</string>
+    <string name="cd_live_camera_preview">Live broadcast camera preview</string>
+    <string name="cd_live_doc_stage">Shared live document, image, or video stage</string>
+    <string name="cd_voice_input_mic">Voice to text microphone input</string>
+    <string name="cd_live_annotation_canvas">Interactive live annotation canvas</string>
+    <string name="cd_live_settings_dialog">Live pre-setup and stream settings</string>
+</resources>

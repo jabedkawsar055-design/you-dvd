@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<resources>
+    <string name="firestore_database_id" translatable="false">ai-studio-android-tubox-b5de1795-253b-424e-b702-262b4bd04e7b</string>
+    <string name="recaptcha_site_key" translatable="false">6Leh-ycuAAAAALq-qHQ7xCh4YeWZ7Aa11VglJddo</string>
+</resources>

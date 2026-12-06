@@ -1,0 +1,947 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL PRIMITIVES ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    function isSignedIn() { return request.auth != null; }
+
+    function isOwnerEmail() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'jabedkawsar055@gmail.com';
+    }
+
+    function isOwnerUser() {
+      return isOwnerEmail()
+        || (isSignedIn()
+          && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+          && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role == 'OWNER');
+    }
+
+    function isAdmin() {
+      return isOwnerUser()
+        || (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // --- VALIDATION HELPERS ---
+    function isValidUserAccount(data) {
+      return data.userId is string && isValidId(data.userId)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.role is string && data.role in ['USER', 'ADMIN', 'OWNER']
+        && data.isBlocked is bool
+        && (!('email' in data) || (data.email is string && data.email.size() <= 160))
+        && (!('phoneNumber' in data) || (data.phoneNumber is string && data.phoneNumber.size() <= 40))
+        && (!('avatarUri' in data) || (data.avatarUri is string && data.avatarUri.size() <= 500))
+        && (!('googleAccountId' in data) || (data.googleAccountId is string && data.googleAccountId.size() <= 128))
+        && (!('emailVerified' in data) || (data.emailVerified is bool && (!data.emailVerified || request.auth.token.email_verified == true)))
+        && (!('authProvider' in data) || (data.authProvider is string && data.authProvider.size() <= 40))
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAdminRole(data) {
+      return data.uid is string && isValidId(data.uid)
+        && data.role is string && data.role in ['ADMIN', 'OWNER']
+        && (!('email' in data) || (data.email is string && data.email.size() <= 160))
+        && isValidTimestamp(data.createdAt);
+    }
+
+    function isValidChannel(data) {
+      return data.channelId is string && isValidId(data.channelId)
+        && data.ownerUserId is string && isValidId(data.ownerUserId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 80
+        && data.channelType is string && data.channelType in ['CREATOR', 'BUSINESS']
+        && data.isApproved is bool
+        && data.isVerified is bool
+        && data.subscriberCount is int && data.subscriberCount >= 0
+        && (!('handle' in data) || (data.handle is string && data.handle.size() <= 60))
+        && (!('description' in data) || (data.description is string && data.description.size() <= 1000))
+        && (!('location' in data) || (data.location is string && data.location.size() <= 80))
+        && (!('avatarUri' in data) || (data.avatarUri is string && data.avatarUri.size() <= 500))
+        && (!('bannerUri' in data) || (data.bannerUri is string && data.bannerUri.size() <= 500))
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidVideo(data) {
+      return data.channelId is string && isValidId(data.channelId)
+        && data.ownerUserId is string && isValidId(data.ownerUserId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 180
+        && data.contentType is string && data.contentType in ['SHORT', 'LONG']
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 80
+        && data.publishStatus is string && data.publishStatus in ['PUBLISHED', 'UNLISTED', 'SCHEDULED', 'DRAFT']
+        && data.isApproved is bool
+        && data.isCopyrightFlagged is bool
+        && data.views is int && data.views >= 0
+        && data.likes is int && data.likes >= 0
+        && (!('description' in data) || (data.description is string && data.description.size() <= 5000))
+        && (!('tagsCsv' in data) || (data.tagsCsv is string && data.tagsCsv.size() <= 500))
+        && (!('hashtagsCsv' in data) || (data.hashtagsCsv is string && data.hashtagsCsv.size() <= 500))
+        && (!('mediaUri' in data) || (data.mediaUri is string && data.mediaUri.size() <= 800))
+        && (!('thumbnailUri' in data) || (data.thumbnailUri is string && data.thumbnailUri.size() <= 800))
+        && (!('aspectRatio' in data) || (data.aspectRatio is string && data.aspectRatio.size() <= 20))
+        && (!('durationSeconds' in data) || (data.durationSeconds is int && data.durationSeconds >= 0))
+        && (!('isHd' in data) || data.isHd is bool)
+        && (!('hasSubtitles' in data) || data.hasSubtitles is bool)
+        && (!('isLiveRecording' in data) || data.isLiveRecording is bool)
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidStory(data) {
+      return data.ownerUserId is string && isValidId(data.ownerUserId)
+        && data.channelId is string && isValidId(data.channelId)
+        && data.channelName is string && data.channelName.size() >= 1 && data.channelName.size() <= 100
+        && data.storyType is string && data.storyType in ['TEXT', 'PHOTO']
+        && data.caption is string && data.caption.size() <= 300
+        && data.isPublic is bool
+        && data.expiresAtMs is int && data.expiresAtMs > 0
+        && (!('avatarUri' in data) || (data.avatarUri is string && data.avatarUri.size() <= 500))
+        && (!('mediaUri' in data) || (data.mediaUri is string && data.mediaUri.size() <= 800))
+        && (!('backgroundColorHex' in data) || data.backgroundColorHex is int)
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPlaylist(data) {
+      return data.channelId is string && isValidId(data.channelId)
+        && data.ownerUserId is string && isValidId(data.ownerUserId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.visibility is string && data.visibility in ['PUBLISHED', 'UNLISTED', 'DRAFT']
+        && (!('description' in data) || (data.description is string && data.description.size() <= 1000))
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCommunityPost(data) {
+      return data.channelId is string && isValidId(data.channelId)
+        && data.authorUserId is string && isValidId(data.authorUserId)
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 2000
+        && data.isApproved is bool
+        && (!('imageUri' in data) || (data.imageUri is string && data.imageUri.size() <= 800))
+        && (!('pollOptionA' in data) || (data.pollOptionA is string && data.pollOptionA.size() <= 120))
+        && (!('pollOptionB' in data) || (data.pollOptionB is string && data.pollOptionB.size() <= 120))
+        && (!('votesA' in data) || (data.votesA is int && data.votesA >= 0))
+        && (!('votesB' in data) || (data.votesB is int && data.votesB >= 0))
+        && (!('likesCount' in data) || (data.likesCount is int && data.likesCount >= 0))
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidLiveBroadcast(data) {
+      return data.channelId is string && isValidId(data.channelId)
+        && data.ownerUserId is string && isValidId(data.ownerUserId)
+        && data.channelName is string && data.channelName.size() >= 1 && data.channelName.size() <= 100
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 180
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 80
+        && data.isActive is bool
+        && data.viewerCount is int && data.viewerCount >= 0
+        && (!('peakViewers' in data) || (data.peakViewers is int && data.peakViewers >= 0))
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSearchIndex(data) {
+      return data.entityType is string && data.entityType in ['VIDEO', 'SHORT', 'CHANNEL', 'LIVE', 'PLAYLIST', 'POST', 'HASHTAG']
+        && data.entityId is string && isValidId(data.entityId)
+        && data.ownerUserId is string && isValidId(data.ownerUserId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.isPubliclyVisible is bool
+        && (!('channelId' in data) || (data.channelId is string && data.channelId.size() <= 128))
+        && (!('description' in data) || (data.description is string && data.description.size() <= 5000))
+        && (!('channelName' in data) || (data.channelName is string && data.channelName.size() <= 120))
+        && (!('category' in data) || (data.category is string && data.category.size() <= 80))
+        && (!('tagsCsv' in data) || (data.tagsCsv is string && data.tagsCsv.size() <= 500))
+        && (!('hashtagsCsv' in data) || (data.hashtagsCsv is string && data.hashtagsCsv.size() <= 500))
+        && (!('searchTokens' in data) || (data.searchTokens is list && data.searchTokens.size() <= 60 && (data.searchTokens.size() == 0 || data.searchTokens[0] is string)))
+        && (!('thumbnailUri' in data) || (data.thumbnailUri is string && data.thumbnailUri.size() <= 800))
+        && (!('viewCount' in data) || (data.viewCount is int && data.viewCount >= 0))
+        && (!('durationSeconds' in data) || (data.durationSeconds is int && data.durationSeconds >= 0))
+        && (!('isLive' in data) || data.isLive is bool)
+        && (!('isHd' in data) || data.isHd is bool)
+        && (!('hasSubtitles' in data) || data.hasSubtitles is bool)
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidHomePromoAd(data) {
+      return data.ownerUserId is string && isValidId(data.ownerUserId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 150
+        && data.mediaType is string && data.mediaType in ['IMAGE', 'VIDEO']
+        && data.targetLink is string && data.targetLink.size() >= 1 && data.targetLink.size() <= 600
+        && data.ctaType is string && data.ctaType in ['WATCH', 'INSTALL', 'VISIT']
+        && data.placementPosition is string && data.placementPosition in ['TOP', 'AFTER_SHORTS', 'MID_FEED', 'BOTTOM']
+        && data.isEnabled is bool
+        && data.impressions is int && data.impressions >= 0
+        && data.clicks is int && data.clicks >= 0
+        && (!('description' in data) || (data.description is string && data.description.size() <= 600))
+        && (!('mediaUri' in data) || (data.mediaUri is string && data.mediaUri.size() <= 800))
+        && (!('startAtMs' in data) || data.startAtMs is int)
+        && (!('endAtMs' in data) || data.endAtMs is int)
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPlatformConfig(data) {
+      return data.ownerUserId is string && isValidId(data.ownerUserId)
+        && data.videoUploadsEnabled is bool
+        && data.shortsEnabled is bool
+        && data.storyEnabled is bool
+        && data.liveStreamingEnabled is bool
+        && data.postEnabled is bool
+        && data.searchEnabled is bool
+        && data.adsEnabled is bool
+        && (!('cloudSyncEnabled' in data) || data.cloudSyncEnabled is bool)
+        && (!('databaseEnabled' in data) || data.databaseEnabled is bool)
+        && (!('searchEngineEnabled' in data) || data.searchEngineEnabled is bool)
+        && (!('aiAssistantFeatureEnabled' in data) || data.aiAssistantFeatureEnabled is bool)
+        && (!('newsPromotionEnabled' in data) || data.newsPromotionEnabled is bool)
+        && (!('homeDateBannerEnabled' in data) || data.homeDateBannerEnabled is bool)
+        && (!('homeDateTextBn' in data) || (data.homeDateTextBn is string && data.homeDateTextBn.size() <= 220))
+        && (!('homeDateTextEn' in data) || (data.homeDateTextEn is string && data.homeDateTextEn.size() <= 220))
+        && (!('homeDateDisplayMode' in data) || (data.homeDateDisplayMode is string && data.homeDateDisplayMode in ['AUTO_SWITCH', 'BENGALI_ONLY', 'ENGLISH_ONLY']))
+        && (!('homeDateAutoSwitchEnabled' in data) || data.homeDateAutoSwitchEnabled is bool)
+        && (!('homeDateBnDurationSeconds' in data) || (data.homeDateBnDurationSeconds is int && data.homeDateBnDurationSeconds >= 1))
+        && (!('homeDateEnDurationSeconds' in data) || (data.homeDateEnDurationSeconds is int && data.homeDateEnDurationSeconds >= 1))
+        && (!('homeFeedArrangementEnabled' in data) || data.homeFeedArrangementEnabled is bool)
+        && (!('homeFeedShortsCount' in data) || (data.homeFeedShortsCount is int && data.homeFeedShortsCount >= 1 && data.homeFeedShortsCount <= 15))
+        && (!('homeFeedLongsCount' in data) || (data.homeFeedLongsCount is int && data.homeFeedLongsCount >= 1 && data.homeFeedLongsCount <= 15))
+        && (!('homeFeedRepeatEnabled' in data) || data.homeFeedRepeatEnabled is bool)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidNewsPromotion(data) {
+      return data.ownerUserId is string && isValidId(data.ownerUserId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 220
+        && (!('details' in data) || (data.details is string && data.details.size() <= 3000))
+        && (!('category' in data) || (data.category is string && data.category.size() <= 48))
+        && data.isEnabled is bool
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSearchConfig(data) {
+      return data.ownerUserId is string && isValidId(data.ownerUserId)
+        && data.masterSearchEnabled is bool
+        && data.externalEngineMode is string && data.externalEngineMode.size() <= 40
+        && data.indexedItemCount is int && data.indexedItemCount >= 0
+        && (!('weightRelevance' in data) || data.weightRelevance is number)
+        && (!('weightPopularity' in data) || data.weightPopularity is number)
+        && (!('weightRecency' in data) || data.weightRecency is number)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAuditLog(data) {
+      return data.ownerUserId is string && isValidId(data.ownerUserId)
+        && data.status is string && data.status.size() >= 1 && data.status.size() <= 40
+        && isValidTimestamp(data.createdAt);
+    }
+
+    // --- COLLECTIONS ---
+
+    // 1. /users/{userId} - Strict PII isolation (owner/self or verified admin only)
+    match /users/{userId} {
+      allow get, list: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+
+      allow create: if isSignedIn()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && incoming().userId == request.auth.uid
+        && (incoming().role == 'USER' || (incoming().role == 'OWNER' && isOwnerEmail()))
+        && incoming().isBlocked == false
+        && incoming().keys().hasAll(['userId', 'displayName', 'role', 'isBlocked', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['userId', 'displayName', 'email', 'phoneNumber', 'avatarUri', 'googleAccountId', 'emailVerified', 'authProvider', 'role', 'isBlocked', 'createdAt', 'updatedAt'])
+        && isValidUserAccount(incoming());
+
+      allow update: if isSignedIn()
+        && isValidId(userId)
+        && isValidUserAccount(incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && (
+          isOwnerUser()
+          || (
+            request.auth.uid == userId
+            && incoming().role == existing().role
+            && incoming().isBlocked == existing().isBlocked
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'phoneNumber', 'avatarUri', 'googleAccountId', 'emailVerified', 'authProvider', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isOwnerUser();
+    }
+
+    // 2. /admins/{adminUid} - Owner managed trusted roles
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && (request.auth.uid == adminUid || isOwnerUser());
+      allow list: if isOwnerUser();
+      allow create, update: if isOwnerUser() && isValidId(adminUid) && isValidAdminRole(incoming());
+      allow delete: if isOwnerUser() && isValidId(adminUid);
+    }
+
+    // 3. /channels/{channelId}
+    match /channels/{channelId} {
+      allow get, list: if existing().isApproved == true
+        || (isSignedIn() && (existing().ownerUserId == request.auth.uid || isAdmin()));
+
+      allow create: if isSignedIn()
+        && isValidId(channelId)
+        && incoming().channelId == channelId
+        && incoming().ownerUserId == request.auth.uid
+        && incoming().isVerified == false
+        && incoming().subscriberCount == 0
+        && incoming().keys().hasAll(['channelId', 'ownerUserId', 'name', 'category', 'channelType', 'isApproved', 'isVerified', 'subscriberCount', 'createdAt', 'updatedAt'])
+        && isValidChannel(incoming());
+
+      allow update: if isSignedIn()
+        && isValidId(channelId)
+        && isValidChannel(incoming())
+        && incoming().channelId == existing().channelId
+        && incoming().ownerUserId == existing().ownerUserId
+        && incoming().createdAt == existing().createdAt
+        && (
+          isAdmin()
+          || (
+            existing().ownerUserId == request.auth.uid
+            && incoming().isVerified == existing().isVerified
+            && incoming().isApproved == existing().isApproved
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'handle', 'category', 'description', 'location', 'avatarUri', 'bannerUri', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isSignedIn() && isValidId(channelId) && (existing().ownerUserId == request.auth.uid || isAdmin());
+    }
+
+    // 4. /videos/{videoId} - Draft/Private/Unapproved videos NEVER publicly readable
+    match /videos/{videoId} {
+      allow get, list: if (existing().publishStatus == 'PUBLISHED' && existing().isApproved == true && existing().isCopyrightFlagged == false)
+        || (isSignedIn() && (existing().ownerUserId == request.auth.uid || isAdmin()));
+
+      allow create: if isSignedIn()
+        && isValidId(videoId)
+        && incoming().ownerUserId == request.auth.uid
+        && isValidVideo(incoming())
+        && exists(/databases/$(database)/documents/channels/$(incoming().channelId))
+        && get(/databases/$(database)/documents/channels/$(incoming().channelId)).data.ownerUserId == request.auth.uid;
+
+      allow update: if isSignedIn()
+        && isValidId(videoId)
+        && isValidVideo(incoming())
+        && incoming().channelId == existing().channelId
+        && incoming().ownerUserId == existing().ownerUserId
+        && incoming().createdAt == existing().createdAt
+        && (
+          isAdmin()
+          || (
+            existing().ownerUserId == request.auth.uid
+            && incoming().isApproved == existing().isApproved
+            && incoming().isCopyrightFlagged == existing().isCopyrightFlagged
+            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'category', 'tagsCsv', 'hashtagsCsv', 'thumbnailUri', 'publishStatus', 'isHd', 'hasSubtitles', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isSignedIn() && isValidId(videoId) && (existing().ownerUserId == request.auth.uid || isAdmin());
+    }
+
+    // 5. /stories/{storyId} - Separated strictly from Shorts
+    match /stories/{storyId} {
+      allow get, list: if existing().isPublic == true
+        || (isSignedIn() && (existing().ownerUserId == request.auth.uid || isAdmin()));
+
+      allow create: if isSignedIn()
+        && isValidId(storyId)
+        && incoming().ownerUserId == request.auth.uid
+        && isValidStory(incoming())
+        && exists(/databases/$(database)/documents/channels/$(incoming().channelId));
+
+      allow update: if isSignedIn()
+        && isValidId(storyId)
+        && isValidStory(incoming())
+        && incoming().ownerUserId == existing().ownerUserId
+        && incoming().createdAt == existing().createdAt
+        && (existing().ownerUserId == request.auth.uid || isAdmin());
+
+      allow delete: if isSignedIn() && isValidId(storyId) && (existing().ownerUserId == request.auth.uid || isAdmin());
+    }
+
+    // 6. /playlists/{playlistId}
+    match /playlists/{playlistId} {
+      allow get, list: if existing().visibility == 'PUBLISHED'
+        || (isSignedIn() && (existing().ownerUserId == request.auth.uid || isAdmin()));
+
+      allow create: if isSignedIn() && isValidId(playlistId) && incoming().ownerUserId == request.auth.uid && isValidPlaylist(incoming());
+      allow update: if isSignedIn() && isValidId(playlistId) && isValidPlaylist(incoming())
+        && incoming().ownerUserId == existing().ownerUserId
+        && incoming().createdAt == existing().createdAt
+        && (existing().ownerUserId == request.auth.uid || isAdmin());
+      allow delete: if isSignedIn() && isValidId(playlistId) && (existing().ownerUserId == request.auth.uid || isAdmin());
+    }
+
+    // 7. /community_posts/{postId}
+    match /community_posts/{postId} {
+      allow get, list: if existing().isApproved == true
+        || (isSignedIn() && (existing().authorUserId == request.auth.uid || isAdmin()));
+
+      allow create: if isSignedIn() && isValidId(postId) && incoming().authorUserId == request.auth.uid && isValidCommunityPost(incoming());
+      allow update: if isSignedIn() && isValidId(postId) && isValidCommunityPost(incoming())
+        && incoming().authorUserId == existing().authorUserId
+        && incoming().createdAt == existing().createdAt
+        && (existing().authorUserId == request.auth.uid || isAdmin());
+      allow delete: if isSignedIn() && isValidId(postId) && (existing().authorUserId == request.auth.uid || isAdmin());
+    }
+
+    // 8. /live_broadcasts/{broadcastId}
+    match /live_broadcasts/{broadcastId} {
+      allow get, list: if existing().isActive == true
+        || (isSignedIn() && (existing().ownerUserId == request.auth.uid || isAdmin()));
+
+      allow create: if isSignedIn() && isValidId(broadcastId) && incoming().ownerUserId == request.auth.uid && isValidLiveBroadcast(incoming());
+      allow update: if isSignedIn() && isValidId(broadcastId) && isValidLiveBroadcast(incoming())
+        && incoming().ownerUserId == existing().ownerUserId
+        && incoming().createdAt == existing().createdAt
+        && (existing().ownerUserId == request.auth.uid || isAdmin());
+      allow delete: if isSignedIn() && isValidId(broadcastId) && (existing().ownerUserId == request.auth.uid || isAdmin());
+    }
+
+    // 9. /search_index/{docId} - Only publicly visible items readable publicly
+    match /search_index/{docId} {
+      allow get, list: if existing().isPubliclyVisible == true
+        || (isSignedIn() && (existing().ownerUserId == request.auth.uid || isAdmin()));
+
+      allow create: if isSignedIn() && isValidId(docId) && incoming().ownerUserId == request.auth.uid && isValidSearchIndex(incoming());
+      allow update: if isSignedIn() && isValidId(docId) && isValidSearchIndex(incoming())
+        && incoming().createdAt == existing().createdAt
+        && (existing().ownerUserId == request.auth.uid || isAdmin());
+      allow delete: if isSignedIn() && isValidId(docId) && (existing().ownerUserId == request.auth.uid || isAdmin());
+    }
+
+    // 10. /home_promotions/{promoId} - Homepage Owner Ads
+    match /home_promotions/{promoId} {
+      allow get, list: if existing().isEnabled == true || isOwnerUser();
+      allow create: if isOwnerUser() && isValidId(promoId) && isValidHomePromoAd(incoming());
+      allow update: if isSignedIn() && isValidId(promoId) && isValidHomePromoAd(incoming())
+        && incoming().createdAt == existing().createdAt
+        && (
+          isOwnerUser()
+          || (
+            existing().isEnabled == true
+            && incoming().impressions >= existing().impressions
+            && incoming().clicks >= existing().clicks
+            && incoming().diff(existing()).affectedKeys().hasOnly(['impressions', 'clicks', 'updatedAt'])
+          )
+        );
+      allow delete: if isOwnerUser() && isValidId(promoId);
+    }
+
+    // 11. /platform_config/{configId} & /search_config/{configId}
+    match /platform_config/{configId} {
+      allow get: if configId in ['global', 'animation_and_logo', 'live_governance', 'auth_governance'];
+      allow list: if false;
+      allow create, update: if isOwnerUser()
+        && (
+          (configId == 'global' && isValidPlatformConfig(incoming()))
+          || (configId == 'animation_and_logo' && incoming().ownerUserId is string && isValidTimestamp(incoming().updatedAt))
+          || (configId == 'live_governance'
+              && incoming().ownerUserId is string
+              && incoming().maxGuestsLimit is int && incoming().maxGuestsLimit >= 1 && incoming().maxGuestsLimit <= 10
+              && incoming().liveStreamingEnabled is bool
+              && isValidTimestamp(incoming().updatedAt))
+          || (configId == 'auth_governance'
+              && incoming().ownerUserId is string
+              && incoming().mobileRegistrationEnabled is bool
+              && incoming().googleRegistrationEnabled is bool
+              && incoming().internationalCountryCodeEnabled is bool
+              && incoming().fiveDigitOtpRequired == true
+              && incoming().pinSecurityRequired == true
+              && incoming().pinRecoveryEnabled is bool
+              && incoming().mobilePinLoginEnabled is bool
+              && incoming().googleLoginEnabled is bool
+              && incoming().duplicatePreventionRequired == true
+              && incoming().registrationReportsLogsEnabled is bool
+              && incoming().smsEnabled is bool
+              && incoming().whatsappEnabled is bool
+              && incoming().callEnabled is bool
+              && incoming().emailEnabled is bool
+              && incoming().smsGatewayVerified is bool
+              && incoming().whatsappGatewayVerified is bool
+              && incoming().callGatewayVerified is bool
+              && incoming().emailGatewayVerified is bool
+              && incoming().otpExpiryMinutes is int && incoming().otpExpiryMinutes >= 1 && incoming().otpExpiryMinutes <= 30
+              && incoming().resendCooldownSeconds is int && incoming().resendCooldownSeconds >= 15 && incoming().resendCooldownSeconds <= 300
+              && incoming().dailyOtpLimitPerNumber is int && incoming().dailyOtpLimitPerNumber >= 1 && incoming().dailyOtpLimitPerNumber <= 100
+              && incoming().requireOtpOnNewDeviceSignIn is bool
+              && incoming().suspiciousAttemptThreshold is int && incoming().suspiciousAttemptThreshold >= 1 && incoming().suspiciousAttemptThreshold <= 20
+              && !('authToken' in incoming())
+              && !('apiKey' in incoming())
+              && !('secretKey' in incoming())
+              && !('twilioAuthToken' in incoming())
+              && !('whatsappToken' in incoming())
+              && !('smtpPassword' in incoming())
+              && isValidTimestamp(incoming().updatedAt))
+        );
+      allow delete: if false;
+    }
+
+    match /search_config/{configId} {
+      allow get: if configId == 'global';
+      allow list: if false;
+      allow create, update: if isOwnerUser() && configId == 'global' && isValidSearchConfig(incoming());
+      allow delete: if false;
+    }
+
+    // 12. /cloud_telemetry/{logId} & /ai_action_logs/{logId} - Strictly Owner Only
+    match /cloud_telemetry/{logId} {
+      allow get, list: if isOwnerUser();
+      allow create: if isOwnerUser() && isValidId(logId) && isValidAuditLog(incoming());
+      allow update, delete: if false;
+    }
+
+    match /ai_action_logs/{logId} {
+      allow get, list: if isOwnerUser();
+      allow create: if isOwnerUser() && isValidId(logId) && isValidAuditLog(incoming());
+      allow update, delete: if false;
+    }
+
+    // 13. /payment_system_config/{configId} - Strictly Owner Write Only
+    match /payment_system_config/{configId} {
+      allow get: if isSignedIn() && configId == 'global';
+      allow list: if false;
+      allow create, update: if isOwnerUser()
+        && configId == 'global'
+        && incoming().minPayoutBdt is number
+        && incoming().minPayoutBdt >= 500
+        && isValidTimestamp(incoming().updatedAt);
+      allow delete: if false;
+    }
+
+    // 14. /creator_payment_accounts/{accountId} - Cross-creator isolation & Owner-only approval
+    match /creator_payment_accounts/{accountId} {
+      allow get, list: if isOwnerUser() || (isSignedIn() && existing().ownerUserId == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && isValidId(accountId)
+        && incoming().ownerUserId == request.auth.uid
+        && incoming().verificationStatus == 'PENDING_VERIFICATION'
+        && incoming().hasPendingChange == false
+        && incoming().providerId is string && incoming().providerId.size() >= 1
+        && incoming().accountTitle is string && incoming().accountTitle.size() >= 1
+        && incoming().accountNumberOrIban is string && incoming().accountNumberOrIban.size() >= 5
+        && isValidTimestamp(incoming().createdAt)
+        && isValidTimestamp(incoming().updatedAt);
+
+      allow update: if isSignedIn()
+        && isValidId(accountId)
+        && incoming().ownerUserId == existing().ownerUserId
+        && incoming().channelId == existing().channelId
+        && incoming().createdAt == existing().createdAt
+        && (
+          isOwnerUser()
+          || (
+            existing().ownerUserId == request.auth.uid
+            && incoming().verificationStatus == existing().verificationStatus
+            && incoming().providerId == existing().providerId
+            && incoming().accountTitle == existing().accountTitle
+            && incoming().accountNumberOrIban == existing().accountNumberOrIban
+            && incoming().hasPendingChange == true
+            && incoming().diff(existing()).affectedKeys().hasOnly(['hasPendingChange', 'pendingProviderId', 'pendingAccountTitle', 'pendingAccountNumberOrIban', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isOwnerUser() && isValidId(accountId);
+    }
+
+    // 15. /creator_payout_transactions/{payoutId} - Owner-only creation & PAID enforcement
+    match /creator_payout_transactions/{payoutId} {
+      allow get, list: if isOwnerUser() || (isSignedIn() && existing().ownerUserId == request.auth.uid);
+      allow create, update: if isOwnerUser()
+        && isValidId(payoutId)
+        && incoming().amountBdt is number && incoming().amountBdt > 0
+        && incoming().status in ['PENDING', 'UNDER_REVIEW', 'APPROVED', 'PAID', 'FAILED', 'REJECTED']
+        && (incoming().status != 'PAID' || (incoming().transactionId is string && incoming().transactionId.size() >= 3))
+        && isValidTimestamp(incoming().updatedAt);
+      allow delete: if false;
+    }
+
+    // 16. /payment_complaints/{complaintId} - Creator submit OPEN only; Owner resolve
+    match /payment_complaints/{complaintId} {
+      allow get, list: if isOwnerUser() || (isSignedIn() && existing().ownerUserId == request.auth.uid);
+      allow create: if isSignedIn()
+        && isValidId(complaintId)
+        && incoming().ownerUserId == request.auth.uid
+        && incoming().status == 'OPEN'
+        && incoming().ownerReply == ''
+        && incoming().subject is string && incoming().subject.size() >= 1 && incoming().subject.size() <= 160
+        && incoming().details is string && incoming().details.size() >= 1 && incoming().details.size() <= 2000
+        && isValidTimestamp(incoming().createdAt);
+      allow update: if isOwnerUser()
+        && isValidId(complaintId)
+        && incoming().status in ['OPEN', 'UNDER_REVIEW', 'RESOLVED', 'REJECTED']
+        && isValidTimestamp(incoming().updatedAt);
+      allow delete: if false;
+    }
+
+    // 17. /payment_audit_logs/{logId} - Immutable financial audit trail
+    match /payment_audit_logs/{logId} {
+      allow get, list: if isOwnerUser();
+      allow create: if isSignedIn()
+        && isValidId(logId)
+        && (incoming().ownerUserId == request.auth.uid || isOwnerUser())
+        && isValidTimestamp(incoming().createdAt);
+      allow update, delete: if false;
+    }
+
+    // 18. /time_management_config/{configId} - Owner Feature ON/OFF toggles only (NO user personal data)
+    match /time_management_config/{configId} {
+      allow get: if configId == 'global';
+      allow list: if false;
+      allow create, update: if isOwnerUser()
+        && configId == 'global'
+        && incoming().featureStatesCsv is string
+        && incoming().featureStatesCsv.size() <= 2000
+        && isValidTimestamp(incoming().updatedAt);
+      allow delete: if false;
+    }
+
+    // 19. Strictly User-Isolated Personal Time Management Data (Even Owners/Admins CANNOT read or edit)
+    match /user_time_profiles/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+      allow create, update: if isSignedIn()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && incoming().userId == request.auth.uid
+        && isValidTimestamp(incoming().updatedAt);
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    match /user_time_items/{itemId} {
+      allow get, list: if isSignedIn() && existing().ownerUserId == request.auth.uid;
+      allow create: if isSignedIn()
+        && isValidId(itemId)
+        && incoming().ownerUserId == request.auth.uid
+        && incoming().title is string && incoming().title.size() >= 1 && incoming().title.size() <= 200
+        && isValidTimestamp(incoming().updatedAt);
+      allow update: if isSignedIn()
+        && isValidId(itemId)
+        && existing().ownerUserId == request.auth.uid
+        && incoming().ownerUserId == request.auth.uid
+        && isValidTimestamp(incoming().updatedAt);
+      allow delete: if isSignedIn() && isValidId(itemId) && existing().ownerUserId == request.auth.uid;
+    }
+
+    match /user_time_daily_logs/{logId} {
+      allow get, list: if isSignedIn() && existing().ownerUserId == request.auth.uid;
+      allow create, update: if isSignedIn()
+        && isValidId(logId)
+        && incoming().ownerUserId == request.auth.uid
+        && incoming().dateKey is string && incoming().dateKey.size() == 10
+        && isValidTimestamp(incoming().updatedAt);
+      allow delete: if isSignedIn() && isValidId(logId) && existing().ownerUserId == request.auth.uid;
+    }
+
+    match /user_focus_sessions/{sessionId} {
+      allow get, list: if isSignedIn() && existing().ownerUserId == request.auth.uid;
+      allow create, update: if isSignedIn()
+        && isValidId(sessionId)
+        && incoming().ownerUserId == request.auth.uid
+        && isValidTimestamp(incoming().updatedAt);
+      allow delete: if isSignedIn() && isValidId(sessionId) && existing().ownerUserId == request.auth.uid;
+    }
+
+    // 20. Owner News Promotion - Public reads for enabled items only, strict Owner-only write/delete
+    match /news_promotions/{newsId} {
+      allow get, list: if existing().isEnabled == true || isOwnerUser();
+      allow create, update: if isOwnerUser() && isValidId(newsId) && isValidNewsPromotion(incoming());
+      allow delete: if isOwnerUser() && isValidId(newsId);
+    }
+
+    // 21. Ads Center Campaigns - Running campaigns readable; applicants create PENDING_REVIEW; Owner/Admin approve & delete
+    match /ad_campaigns/{campaignId} {
+      allow get, list: if existing().status == 'RUNNING'
+        || isAdmin()
+        || (isSignedIn() && (existing().ownerUserId == request.auth.uid || existing().applicantUserId == request.auth.uid));
+
+      allow create: if isSignedIn()
+        && isValidId(campaignId)
+        && incoming().ownerUserId == request.auth.uid
+        && incoming().companyName is string && incoming().companyName.size() >= 1 && incoming().companyName.size() <= 160
+        && incoming().durationSeconds is int && incoming().durationSeconds >= 1
+        && incoming().totalPriceBdt is number && incoming().totalPriceBdt >= 0
+        && incoming().status in ['PENDING_REVIEW', 'APPROVED', 'RUNNING', 'PAUSED', 'COMPLETED', 'REJECTED']
+        && (isAdmin() || (incoming().status == 'PENDING_REVIEW' && incoming().paymentVerified == false && incoming().videoReviewedByOwner == false))
+        && isValidTimestamp(incoming().updatedAt);
+
+      allow update: if isSignedIn()
+        && isValidId(campaignId)
+        && isValidTimestamp(incoming().updatedAt)
+        && (
+          isAdmin()
+          || (
+            existing().status == 'RUNNING'
+            && incoming().status == existing().status
+            && incoming().paymentVerified == existing().paymentVerified
+            && incoming().videoReviewedByOwner == existing().videoReviewedByOwner
+            && incoming().impressionsServed >= existing().impressionsServed
+            && incoming().completedViews >= existing().completedViews
+            && incoming().skipsCount >= existing().skipsCount
+            && incoming().diff(existing()).affectedKeys().hasOnly(['impressionsServed', 'completedViews', 'skipsCount', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(campaignId);
+    }
+
+    // 22. Ads Center Packages - Enabled packages readable; Admin/Owner manage
+    match /ad_packages/{packageId} {
+      allow get, list: if existing().isEnabled == true || isAdmin();
+      allow create, update: if isAdmin()
+        && isValidId(packageId)
+        && incoming().name is string && incoming().name.size() >= 1 && incoming().name.size() <= 120
+        && incoming().durationSeconds is int && incoming().durationSeconds >= 1
+        && incoming().priceBdt is number && incoming().priceBdt >= 0
+        && incoming().isEnabled is bool
+        && isValidTimestamp(incoming().updatedAt);
+      allow delete: if isAdmin() && isValidId(packageId);
+    }
+
+    // 23. Ads Center Platform Config - Global doc readable; Admin/Owner write only
+    match /ad_platform_config/{configId} {
+      allow get: if configId == 'global';
+      allow list: if false;
+      allow create, update: if isAdmin()
+        && configId == 'global'
+        && incoming().defaultSkipAfterSeconds is int && incoming().defaultSkipAfterSeconds >= 1
+        && incoming().defaultBasePriceBdt is number && incoming().defaultBasePriceBdt >= 0
+        && isValidTimestamp(incoming().updatedAt);
+      allow delete: if false;
+    }
+
+    // 23b. Ads Center Publishers - Active publishers readable; Admin/Owner manage
+    match /ad_publishers/{publisherId} {
+      allow get, list: if existing().status == 'ACTIVE' || isAdmin();
+      allow create, update: if isAdmin()
+        && isValidId(publisherId)
+        && incoming().name is string && incoming().name.size() >= 1 && incoming().name.size() <= 120
+        && incoming().status in ['ACTIVE', 'PAUSED', 'SUSPENDED']
+        && isValidTimestamp(incoming().updatedAt);
+      allow delete: if isAdmin() && isValidId(publisherId);
+    }
+
+    // 24. YOU DVD Country Events & Brand Snapshots - Owner-only write, public read for active events
+    match /country_animation_events/{eventId} {
+      allow get, list: if existing().isEnabled == true || isOwnerUser();
+      allow create, update: if isOwnerUser()
+        && isValidId(eventId)
+        && incoming().countryCode is string
+        && incoming().eventName is string && incoming().eventName.size() >= 2 && incoming().eventName.size() <= 180
+        && incoming().startAtMs is int
+        && incoming().endAtMs is int && incoming().endAtMs >= incoming().startAtMs
+        && isValidTimestamp(incoming().updatedAt);
+      allow delete: if isOwnerUser() && isValidId(eventId);
+    }
+
+    match /brand_animation_snapshots/{snapshotId} {
+      allow get, list: if isOwnerUser();
+      allow create: if isOwnerUser()
+        && isValidId(snapshotId)
+        && incoming().actionLabel is string
+        && isValidTimestamp(incoming().createdAt);
+      allow update: if false;
+      allow delete: if isOwnerUser() && isValidId(snapshotId);
+    }
+
+    // 25. Live Governance & Owner Panel Live Management Collections
+    match /channel_live_permissions/{channelId} {
+      allow get, list: if isOwnerUser()
+        || (isSignedIn() && existing().ownerUserId == request.auth.uid);
+      allow create, update: if isValidId(channelId)
+        && incoming().channelId is string
+        && incoming().ownerUserId is string
+        && incoming().status in ['APPROVED', 'PENDING', 'REVOKED', 'SUSPENDED']
+        && isValidTimestamp(incoming().updatedAt)
+        && (
+          isOwnerUser()
+          || (isSignedIn() && incoming().ownerUserId == request.auth.uid && incoming().status == 'PENDING')
+        );
+      allow delete: if isOwnerUser() && isValidId(channelId);
+    }
+
+    match /live_feature_change_logs/{logId} {
+      allow get, list: if isOwnerUser();
+      allow create: if isOwnerUser()
+        && isValidId(logId)
+        && incoming().featureKey is string
+        && incoming().actionType in ['SAVE_SETTINGS', 'RESET_DEFAULT', 'CHECK_STATUS', 'GOVERNANCE_UPDATE']
+        && isValidTimestamp(incoming().createdAt);
+      allow update, delete: if false;
+    }
+
+    // 26. Complete Monetization System - Strictly Owner-Only Rules & Review, Creator Submit Own Application
+    match /monetization_config/{configId} {
+      allow get: if configId == 'global';
+      allow list: if false;
+      allow create, update: if isOwnerUser()
+        && configId == 'global'
+        && incoming().subscribersEnabled is bool
+        && incoming().requiredSubscribers is int && incoming().requiredSubscribers >= 0
+        && incoming().longWatchTimeEnabled is bool
+        && incoming().requiredLongWatchValue is int && incoming().requiredLongWatchValue >= 0
+        && incoming().longWatchUnit in ['HOURS', 'MINUTES']
+        && incoming().shortViewsEnabled is bool
+        && incoming().requiredShortViews is int && incoming().requiredShortViews >= 0
+        && incoming().liveEligibilityEnabled is bool
+        && incoming().requiredLiveDurationValue is int && incoming().requiredLiveDurationValue >= 0
+        && incoming().liveDurationUnit in ['MINUTES', 'HOURS']
+        && incoming().timeWindowEnabled is bool
+        && incoming().timeWindowValue is int && incoming().timeWindowValue >= 1
+        && incoming().timeWindowUnit in ['DAYS', 'MONTHS']
+        && incoming().levelsEnabled is bool
+        && isValidTimestamp(incoming().updatedAt);
+      allow delete: if false;
+    }
+
+    match /monetization_levels/{levelId} {
+      allow get, list: if existing().isEnabled == true || isOwnerUser();
+      allow create, update: if isOwnerUser()
+        && isValidId(levelId)
+        && incoming().nameEn is string && incoming().nameEn.size() >= 1 && incoming().nameEn.size() <= 120
+        && incoming().isEnabled is bool
+        && isValidTimestamp(incoming().updatedAt);
+      allow delete: if isOwnerUser() && isValidId(levelId);
+    }
+
+    match /monetization_applications/{appId} {
+      allow get, list: if isOwnerUser() || (isSignedIn() && existing().ownerUserId == request.auth.uid);
+      allow create: if isSignedIn()
+        && isValidId(appId)
+        && incoming().ownerUserId == request.auth.uid
+        && incoming().status == 'PENDING_REVIEW'
+        && incoming().reviewedByOwnerId == ''
+        && incoming().ownerReviewNote == ''
+        && isValidTimestamp(incoming().updatedAt);
+      allow update: if isOwnerUser()
+        && isValidId(appId)
+        && incoming().status in ['PENDING_REVIEW', 'APPROVED', 'REJECTED']
+        && isValidTimestamp(incoming().updatedAt);
+      allow delete: if isOwnerUser() && isValidId(appId);
+    }
+
+    // 27. OTP Challenges (Cloud Functions / Admin SDK ONLY - never directly readable or writable by clients)
+    match /otp_challenges/{challengeId} {
+      allow read, write: if false;
+    }
+
+    // 28. Security & Auth Audit Logs (Immutable, Owner read only)
+    match /security_logs/{logId} {
+      allow get, list: if isOwnerUser();
+      allow create: if isSignedIn()
+        && isValidId(logId)
+        && incoming().ownerUserId == request.auth.uid
+        && isValidAuditLog(incoming());
+      allow update, delete: if false;
+    }
+
+    // 29. Country-by-Country Auth & OTP Rules (Public read availability, Owner write only)
+    match /auth_country_rules/{isoCode} {
+      allow get, list: if true;
+      allow create, update: if isOwnerUser()
+        && isValidId(isoCode)
+        && incoming().countryIso is string && incoming().countryIso.size() >= 2 && incoming().countryIso.size() <= 10
+        && incoming().smsEnabled is bool
+        && incoming().whatsappEnabled is bool
+        && incoming().callEnabled is bool
+        && incoming().emailEnabled is bool
+        && isValidTimestamp(incoming().updatedAt);
+      allow delete: if isOwnerUser() && isValidId(isoCode);
+    }
+
+    // 30. Immutable OTP Delivery & Real Cost Telemetry Logs (Owner read/create or Admin SDK)
+    match /auth_otp_delivery_logs/{logId} {
+      allow get, list: if isOwnerUser();
+      allow create: if isOwnerUser()
+        && isValidId(logId)
+        && incoming().channel is string && incoming().channel in ['SMS', 'WHATSAPP', 'CALL', 'EMAIL']
+        && incoming().status is string && incoming().status.size() >= 2 && incoming().status.size() <= 40
+        && incoming().estimatedCostUsd is number && incoming().estimatedCostUsd >= 0
+        && isValidTimestamp(incoming().createdAt);
+      allow update, delete: if false;
+    }
+
+    // 31. Trusted Devices for New-Device & Suspicious Sign-In Protection
+    match /trusted_auth_devices/{trustId} {
+      allow get, list: if isOwnerUser() || (isSignedIn() && existing().userId == request.auth.uid);
+      allow create: if isSignedIn()
+        && isValidId(trustId)
+        && incoming().userId == request.auth.uid
+        && incoming().deviceId is string && incoming().deviceId.size() >= 1 && incoming().deviceId.size() <= 128
+        && incoming().isTrusted is bool
+        && isValidTimestamp(incoming().updatedAt);
+      allow update: if isSignedIn()
+        && isValidId(trustId)
+        && (isOwnerUser() || (existing().userId == request.auth.uid && incoming().userId == request.auth.uid))
+        && incoming().deviceId is string && incoming().deviceId.size() >= 1 && incoming().deviceId.size() <= 128
+        && incoming().isTrusted is bool
+        && isValidTimestamp(incoming().updatedAt);
+      allow delete: if isOwnerUser() || (isSignedIn() && existing().userId == request.auth.uid);
+    }
+
+    // 32. Immutable Account & Channel Baselines (Owner read/create only; strictly immutable once created)
+    match /immutable_baselines/{baselineId} {
+      allow get, list: if isOwnerUser();
+      allow create: if isOwnerUser()
+        && isValidId(baselineId)
+        && incoming().recordType in ['ACCOUNT', 'CHANNEL']
+        && incoming().userId is string && incoming().userId.size() >= 1 && incoming().userId.size() <= 128
+        && isValidTimestamp(incoming().createdAt);
+      allow update, delete: if false;
+    }
+
+    // 33. Owner Activity History Events (Owner read/create only; append-only)
+    match /owner_activity_events/{eventId} {
+      allow get, list: if isOwnerUser();
+      allow create: if isOwnerUser()
+        && isValidId(eventId)
+        && incoming().eventType is string && incoming().eventType.size() >= 2 && incoming().eventType.size() <= 40
+        && isValidTimestamp(incoming().createdAt);
+      allow update, delete: if false;
+    }
+
+    // 34. Owner Multi-Account Device Sessions (Owner read/write/end-session control)
+    match /device_sessions/{sessionId} {
+      allow get, list: if isOwnerUser();
+      allow create, update: if isOwnerUser()
+        && isValidId(sessionId)
+        && incoming().deviceId is string && incoming().deviceId.size() >= 1 && incoming().deviceId.size() <= 128
+        && incoming().userId is string && incoming().userId.size() >= 1 && incoming().userId.size() <= 128
+        && incoming().isSessionActive is bool
+        && isValidTimestamp(incoming().updatedAt);
+      allow delete: if isOwnerUser() && isValidId(sessionId);
+    }
+
+    // 35. Owner Saved Activity Reports Metadata (Owner-only)
+    match /saved_activity_reports/{reportId} {
+      allow get, list: if isOwnerUser();
+      allow create, update: if isOwnerUser()
+        && isValidId(reportId)
+        && incoming().rangeCode in ['TODAY', 'DAYS_7', 'DAYS_15', 'DAYS_30']
+        && incoming().formatCode in ['PDF', 'CSV', 'BOTH']
+        && isValidTimestamp(incoming().createdAt);
+      allow delete: if isOwnerUser() && isValidId(reportId);
+    }
+  }
+}
+

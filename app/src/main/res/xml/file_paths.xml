@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <cache-path
+        name="tubox_nid_photos"
+        path="nid_photos/" />
+    <cache-path
+        name="youdvd_ad_reports"
+        path="ad_reports/" />
+    <files-path
+        name="tubox_files"
+        path="." />
+</paths>
+

@@ -1,0 +1,662 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Authenticated user account and isolated role metadata",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "phoneNumber": { "type": "string" },
+        "avatarUri": { "type": "string" },
+        "googleAccountId": { "type": "string", "description": "Linked Google provider subject ID" },
+        "emailVerified": { "type": "boolean", "description": "Verified via Firebase Google Auth" },
+        "authProvider": { "type": "string", "description": "GOOGLE_FIREBASE or MOBILE_REGISTRATION" },
+        "role": { "type": "string", "enum": ["USER", "ADMIN", "OWNER"] },
+        "isBlocked": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "role", "isBlocked", "createdAt", "updatedAt"]
+    },
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Trusted server-verified admin/owner role grant document",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "role": { "type": "string", "enum": ["ADMIN", "OWNER"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "role", "createdAt"]
+    },
+    "Channel": {
+      "title": "Channel",
+      "description": "Creator or business channel public profile metadata",
+      "type": "object",
+      "properties": {
+        "channelId": { "type": "string" },
+        "ownerUserId": { "type": "string" },
+        "name": { "type": "string" },
+        "handle": { "type": "string" },
+        "category": { "type": "string" },
+        "channelType": { "type": "string", "enum": ["CREATOR", "BUSINESS"] },
+        "description": { "type": "string" },
+        "location": { "type": "string" },
+        "avatarUri": { "type": "string" },
+        "bannerUri": { "type": "string" },
+        "isApproved": { "type": "boolean" },
+        "isVerified": { "type": "boolean" },
+        "subscriberCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["channelId", "ownerUserId", "name", "category", "channelType", "isApproved", "isVerified", "subscriberCount", "createdAt", "updatedAt"]
+    },
+    "Video": {
+      "title": "Video",
+      "description": "Published or draft long video, short video, or recorded live stream",
+      "type": "object",
+      "properties": {
+        "channelId": { "type": "string" },
+        "ownerUserId": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "contentType": { "type": "string", "enum": ["SHORT", "LONG"] },
+        "category": { "type": "string" },
+        "tagsCsv": { "type": "string" },
+        "hashtagsCsv": { "type": "string" },
+        "mediaUri": { "type": "string" },
+        "thumbnailUri": { "type": "string" },
+        "aspectRatio": { "type": "string" },
+        "durationSeconds": { "type": "integer" },
+        "publishStatus": { "type": "string", "enum": ["PUBLISHED", "UNLISTED", "SCHEDULED", "DRAFT"] },
+        "isApproved": { "type": "boolean" },
+        "isCopyrightFlagged": { "type": "boolean" },
+        "isHd": { "type": "boolean" },
+        "hasSubtitles": { "type": "boolean" },
+        "isLiveRecording": { "type": "boolean" },
+        "views": { "type": "integer" },
+        "likes": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["channelId", "ownerUserId", "title", "contentType", "category", "publishStatus", "isApproved", "isCopyrightFlagged", "views", "likes", "createdAt", "updatedAt"]
+    },
+    "Story": {
+      "title": "Story",
+      "description": "Lightweight photo/text story separated strictly from Shorts",
+      "type": "object",
+      "properties": {
+        "ownerUserId": { "type": "string" },
+        "channelId": { "type": "string" },
+        "channelName": { "type": "string" },
+        "avatarUri": { "type": "string" },
+        "storyType": { "type": "string", "enum": ["TEXT", "PHOTO"] },
+        "caption": { "type": "string" },
+        "mediaUri": { "type": "string" },
+        "backgroundColorHex": { "type": "integer" },
+        "expiresAtMs": { "type": "integer" },
+        "isPublic": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUserId", "channelId", "channelName", "storyType", "caption", "isPublic", "expiresAtMs", "createdAt", "updatedAt"]
+    },
+    "Playlist": {
+      "title": "Playlist",
+      "description": "Creator video playlist metadata",
+      "type": "object",
+      "properties": {
+        "channelId": { "type": "string" },
+        "ownerUserId": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "visibility": { "type": "string", "enum": ["PUBLISHED", "UNLISTED", "DRAFT"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["channelId", "ownerUserId", "title", "visibility", "createdAt", "updatedAt"]
+    },
+    "CommunityPost": {
+      "title": "CommunityPost",
+      "description": "Channel community post or poll",
+      "type": "object",
+      "properties": {
+        "channelId": { "type": "string" },
+        "authorUserId": { "type": "string" },
+        "text": { "type": "string" },
+        "imageUri": { "type": "string" },
+        "pollOptionA": { "type": "string" },
+        "pollOptionB": { "type": "string" },
+        "isApproved": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["channelId", "authorUserId", "text", "isApproved", "createdAt", "updatedAt"]
+    },
+    "LiveBroadcast": {
+      "title": "LiveBroadcast",
+      "description": "Real-time live broadcast metadata",
+      "type": "object",
+      "properties": {
+        "channelId": { "type": "string" },
+        "ownerUserId": { "type": "string" },
+        "channelName": { "type": "string" },
+        "title": { "type": "string" },
+        "category": { "type": "string" },
+        "isActive": { "type": "boolean" },
+        "viewerCount": { "type": "integer" },
+        "peakViewers": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["channelId", "ownerUserId", "channelName", "title", "category", "isActive", "viewerCount", "createdAt", "updatedAt"]
+    },
+    "SearchIndexEntry": {
+      "title": "SearchIndexEntry",
+      "description": "Cloud inverted search index entry synchronized across public content",
+      "type": "object",
+      "properties": {
+        "entityType": { "type": "string", "enum": ["VIDEO", "SHORT", "CHANNEL", "LIVE", "PLAYLIST", "POST", "HASHTAG"] },
+        "entityId": { "type": "string" },
+        "ownerUserId": { "type": "string" },
+        "channelId": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "channelName": { "type": "string" },
+        "category": { "type": "string" },
+        "tagsCsv": { "type": "string" },
+        "hashtagsCsv": { "type": "string" },
+        "searchTokens": { "type": "array", "description": "Tokenized Bengali and English keywords" },
+        "thumbnailUri": { "type": "string" },
+        "viewCount": { "type": "integer" },
+        "durationSeconds": { "type": "integer" },
+        "isLive": { "type": "boolean" },
+        "isHd": { "type": "boolean" },
+        "hasSubtitles": { "type": "boolean" },
+        "isPubliclyVisible": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["entityType", "entityId", "ownerUserId", "title", "isPubliclyVisible", "createdAt", "updatedAt"]
+    },
+    "HomePromoAd": {
+      "title": "HomePromoAd",
+      "description": "Owner-managed Homepage Promotional Advertisement card",
+      "type": "object",
+      "properties": {
+        "ownerUserId": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "mediaUri": { "type": "string" },
+        "mediaType": { "type": "string", "enum": ["IMAGE", "VIDEO"] },
+        "targetLink": { "type": "string" },
+        "ctaType": { "type": "string", "enum": ["WATCH", "INSTALL", "VISIT"] },
+        "placementPosition": { "type": "string", "enum": ["TOP", "AFTER_SHORTS", "MID_FEED", "BOTTOM"] },
+        "isEnabled": { "type": "boolean" },
+        "startAtMs": { "type": "integer" },
+        "endAtMs": { "type": "integer" },
+        "impressions": { "type": "integer" },
+        "clicks": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUserId", "title", "mediaType", "targetLink", "ctaType", "placementPosition", "isEnabled", "impressions", "clicks", "createdAt", "updatedAt"]
+    },
+    "PlatformFeatureConfig": {
+      "title": "PlatformFeatureConfig",
+      "description": "Non-sensitive Master App Feature Control switches",
+      "type": "object",
+      "properties": {
+        "ownerUserId": { "type": "string" },
+        "videoUploadsEnabled": { "type": "boolean" },
+        "shortsEnabled": { "type": "boolean" },
+        "storyEnabled": { "type": "boolean" },
+        "liveStreamingEnabled": { "type": "boolean" },
+        "postEnabled": { "type": "boolean" },
+        "searchEnabled": { "type": "boolean" },
+        "adsEnabled": { "type": "boolean" },
+        "cloudSyncEnabled": { "type": "boolean" },
+        "databaseEnabled": { "type": "boolean" },
+        "searchEngineEnabled": { "type": "boolean" },
+        "aiAssistantFeatureEnabled": { "type": "boolean" },
+        "newsPromotionEnabled": { "type": "boolean" },
+        "homeDateBannerEnabled": { "type": "boolean" },
+        "homeDateTextBn": { "type": "string" },
+        "homeDateTextEn": { "type": "string" },
+        "homeDateDisplayMode": { "type": "string", "enum": ["AUTO_SWITCH", "BENGALI_ONLY", "ENGLISH_ONLY"] },
+        "homeDateAutoSwitchEnabled": { "type": "boolean" },
+        "homeDateBnDurationSeconds": { "type": "integer" },
+        "homeDateEnDurationSeconds": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUserId", "videoUploadsEnabled", "shortsEnabled", "storyEnabled", "liveStreamingEnabled", "postEnabled", "searchEnabled", "adsEnabled", "updatedAt"]
+    },
+    "SearchSystemConfig": {
+      "title": "SearchSystemConfig",
+      "description": "Owner-controlled Search categories, filters, and ranking configuration",
+      "type": "object",
+      "properties": {
+        "ownerUserId": { "type": "string" },
+        "masterSearchEnabled": { "type": "boolean" },
+        "externalEngineMode": { "type": "string" },
+        "indexedItemCount": { "type": "integer" },
+        "weightRelevance": { "type": "number" },
+        "weightPopularity": { "type": "number" },
+        "weightRecency": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUserId", "masterSearchEnabled", "externalEngineMode", "indexedItemCount", "updatedAt"]
+    },
+    "CloudTelemetryLog": {
+      "title": "CloudTelemetryLog",
+      "description": "Owner-only cloud sync telemetry and error logs",
+      "type": "object",
+      "properties": {
+        "ownerUserId": { "type": "string" },
+        "serviceName": { "type": "string" },
+        "operation": { "type": "string" },
+        "status": { "type": "string" },
+        "messageBn": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUserId", "serviceName", "operation", "status", "messageBn", "createdAt"]
+    },
+    "AiActionAuditLog": {
+      "title": "AiActionAuditLog",
+      "description": "Immutable AI Assistant permission and action audit trail",
+      "type": "object",
+      "properties": {
+        "ownerUserId": { "type": "string" },
+        "commandPrompt": { "type": "string" },
+        "actionDomain": { "type": "string" },
+        "status": { "type": "string" },
+        "summaryBn": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUserId", "commandPrompt", "actionDomain", "status", "summaryBn", "createdAt"]
+    },
+    "PaymentSystemConfig": {
+      "title": "PaymentSystemConfig",
+      "description": "Owner-controlled Creator payout thresholds and payment methods",
+      "type": "object",
+      "properties": {
+        "ownerUserId": { "type": "string" },
+        "monthlyPayoutScheduleDay": { "type": "string" },
+        "minPayoutBdt": { "type": "number" },
+        "enabledIntlMethodsCsv": { "type": "string" },
+        "intlApiConfiguredCsv": { "type": "string" },
+        "intlOwnerApprovedCsv": { "type": "string" },
+        "ownerPaymentHelpNoteBn": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUserId", "minPayoutBdt", "updatedAt"]
+    },
+    "CreatorPaymentAccount": {
+      "title": "CreatorPaymentAccount",
+      "description": "Creator payout account with Owner verification gating",
+      "type": "object",
+      "properties": {
+        "ownerUserId": { "type": "string" },
+        "channelId": { "type": "string" },
+        "providerId": { "type": "string" },
+        "providerDisplayName": { "type": "string" },
+        "accountTitle": { "type": "string" },
+        "accountNumberOrIban": { "type": "string" },
+        "verificationStatus": { "type": "string" },
+        "hasPendingChange": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUserId", "channelId", "providerId", "accountTitle", "accountNumberOrIban", "verificationStatus", "hasPendingChange", "createdAt", "updatedAt"]
+    },
+    "CreatorPayoutTransaction": {
+      "title": "CreatorPayoutTransaction",
+      "description": "Creator monthly payout transaction and receipt metadata",
+      "type": "object",
+      "properties": {
+        "creatorChannelId": { "type": "string" },
+        "ownerUserId": { "type": "string" },
+        "billingMonthKey": { "type": "string" },
+        "amountBdt": { "type": "number" },
+        "methodDisplayName": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "UNDER_REVIEW", "APPROVED", "PAID", "FAILED", "REJECTED"] },
+        "transactionId": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUserId", "amountBdt", "status", "updatedAt"]
+    },
+    "PaymentComplaint": {
+      "title": "PaymentComplaint",
+      "description": "Creator payment complaint and owner resolution thread",
+      "type": "object",
+      "properties": {
+        "creatorChannelId": { "type": "string" },
+        "ownerUserId": { "type": "string" },
+        "billingMonthKey": { "type": "string" },
+        "subject": { "type": "string" },
+        "details": { "type": "string" },
+        "status": { "type": "string", "enum": ["OPEN", "UNDER_REVIEW", "RESOLVED", "REJECTED"] },
+        "ownerReply": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUserId", "subject", "details", "status", "ownerReply", "createdAt"]
+    },
+    "PaymentAuditLog": {
+      "title": "PaymentAuditLog",
+      "description": "Immutable financial action audit trail",
+      "type": "object",
+      "properties": {
+        "ownerUserId": { "type": "string" },
+        "channelId": { "type": "string" },
+        "actorRole": { "type": "string" },
+        "actionType": { "type": "string" },
+        "details": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUserId", "createdAt"]
+    },
+    "TimeManagementConfig": {
+      "title": "TimeManagementConfig",
+      "description": "Owner feature ON/OFF toggles for Personal Time Management",
+      "type": "object",
+      "properties": {
+        "ownerUserId": { "type": "string" },
+        "featureStatesCsv": { "type": "string" },
+        "updatedByOwnerId": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUserId", "featureStatesCsv", "updatedAt"]
+    },
+    "UserTimeProfile": {
+      "title": "UserTimeProfile",
+      "description": "Strictly user-isolated personal time management settings",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "dailyWatchLimitMinutes": { "type": "integer" },
+        "focusDefaultMinutes": { "type": "integer" },
+        "personalArchiveConsentEnabled": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "updatedAt"]
+    },
+    "UserTimeItem": {
+      "title": "UserTimeItem",
+      "description": "Strictly user-isolated personal routines, goals, and study/work blocks",
+      "type": "object",
+      "properties": {
+        "ownerUserId": { "type": "string" },
+        "featureKey": { "type": "string" },
+        "itemType": { "type": "string" },
+        "title": { "type": "string" },
+        "isCompleted": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUserId", "title", "updatedAt"]
+    },
+    "UserTimeDailyLog": {
+      "title": "UserTimeDailyLog",
+      "description": "Strictly user-isolated 7-day rolling watch & screen time daily log",
+      "type": "object",
+      "properties": {
+        "ownerUserId": { "type": "string" },
+        "dateKey": { "type": "string" },
+        "videoWatchSeconds": { "type": "integer" },
+        "screenTimeSeconds": { "type": "integer" },
+        "breaksTaken": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUserId", "dateKey", "updatedAt"]
+    },
+    "UserFocusSession": {
+      "title": "UserFocusSession",
+      "description": "Strictly user-isolated focus timer sessions",
+      "type": "object",
+      "properties": {
+        "ownerUserId": { "type": "string" },
+        "dateKey": { "type": "string" },
+        "plannedMinutes": { "type": "integer" },
+        "actualSeconds": { "type": "integer" },
+        "completed": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUserId", "updatedAt"]
+    },
+    "NewsPromotion": {
+      "title": "NewsPromotion",
+      "description": "Owner-published news ticker and announcement item",
+      "type": "object",
+      "properties": {
+        "ownerUserId": { "type": "string" },
+        "title": { "type": "string" },
+        "details": { "type": "string" },
+        "category": { "type": "string" },
+        "isEnabled": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUserId", "title", "isEnabled", "updatedAt"]
+    },
+    "AdCampaign": {
+      "title": "AdCampaign",
+      "description": "Advertiser campaign lifecycle and delivery metrics",
+      "type": "object",
+      "properties": {
+        "ownerUserId": { "type": "string" },
+        "applicantUserId": { "type": "string" },
+        "companyName": { "type": "string" },
+        "adTypeCode": { "type": "string" },
+        "durationSeconds": { "type": "integer" },
+        "totalPriceBdt": { "type": "number" },
+        "paymentVerified": { "type": "boolean" },
+        "videoReviewedByOwner": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["PENDING_REVIEW", "APPROVED", "RUNNING", "PAUSED", "COMPLETED", "REJECTED"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUserId", "companyName", "durationSeconds", "totalPriceBdt", "status", "updatedAt"]
+    },
+    "AdPackage": {
+      "title": "AdPackage",
+      "description": "Advertising pricing package managed by Owner/Admin",
+      "type": "object",
+      "properties": {
+        "ownerUserId": { "type": "string" },
+        "name": { "type": "string" },
+        "adTypeCode": { "type": "string" },
+        "durationSeconds": { "type": "integer" },
+        "priceBdt": { "type": "number" },
+        "isEnabled": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUserId", "name", "durationSeconds", "priceBdt", "isEnabled", "updatedAt"]
+    },
+    "AdPlatformConfig": {
+      "title": "AdPlatformConfig",
+      "description": "Global Ads Control Center pricing and rules",
+      "type": "object",
+      "properties": {
+        "ownerUserId": { "type": "string" },
+        "defaultSkipAfterSeconds": { "type": "integer" },
+        "defaultBasePriceBdt": { "type": "number" },
+        "enabledAdTypesCsv": { "type": "string" },
+        "enabledCountriesCsv": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUserId", "defaultSkipAfterSeconds", "defaultBasePriceBdt", "updatedAt"]
+    },
+    "AuthCountryRule": {
+      "title": "AuthCountryRule",
+      "description": "Country-by-country OTP channel availability and fallback order",
+      "type": "object",
+      "properties": {
+        "countryIso": { "type": "string" },
+        "countryName": { "type": "string" },
+        "dialCode": { "type": "string" },
+        "smsEnabled": { "type": "boolean" },
+        "whatsappEnabled": { "type": "boolean" },
+        "callEnabled": { "type": "boolean" },
+        "emailEnabled": { "type": "boolean" },
+        "primaryChannel": { "type": "string" },
+        "fallbackOrderCsv": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["countryIso", "smsEnabled", "whatsappEnabled", "callEnabled", "emailEnabled", "updatedAt"]
+    },
+    "AuthOtpDeliveryLog": {
+      "title": "AuthOtpDeliveryLog",
+      "description": "Immutable OTP dispatch log and real carrier cost telemetry",
+      "type": "object",
+      "properties": {
+        "channel": { "type": "string", "enum": ["SMS", "WHATSAPP", "CALL", "EMAIL"] },
+        "countryIso": { "type": "string" },
+        "status": { "type": "string" },
+        "estimatedCostUsd": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["channel", "status", "estimatedCostUsd", "createdAt"]
+    },
+    "TrustedAuthDevice": {
+      "title": "TrustedAuthDevice",
+      "description": "User device trust and failed PIN challenge state",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "deviceId": { "type": "string" },
+        "isTrusted": { "type": "boolean" },
+        "failedPinAttempts": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "deviceId", "isTrusted", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "User accounts with strict self/admin PII isolation"
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRole" },
+      "description": "Trusted admin & owner role assignments"
+    },
+    "/channels/{channelId}": {
+      "schema": { "$ref": "#/entities/Channel" },
+      "description": "Creator and business channels (no NID/PII)"
+    },
+    "/videos/{videoId}": {
+      "schema": { "$ref": "#/entities/Video" },
+      "description": "Videos, Shorts, and saved live streams"
+    },
+    "/stories/{storyId}": {
+      "schema": { "$ref": "#/entities/Story" },
+      "description": "Lightweight Photo/Text stories strictly separated from Shorts"
+    },
+    "/playlists/{playlistId}": {
+      "schema": { "$ref": "#/entities/Playlist" },
+      "description": "Creator playlists"
+    },
+    "/community_posts/{postId}": {
+      "schema": { "$ref": "#/entities/CommunityPost" },
+      "description": "Community posts and polls"
+    },
+    "/live_broadcasts/{broadcastId}": {
+      "schema": { "$ref": "#/entities/LiveBroadcast" },
+      "description": "Live broadcast sessions"
+    },
+    "/search_index/{docId}": {
+      "schema": { "$ref": "#/entities/SearchIndexEntry" },
+      "description": "Multi-type public search index entries"
+    },
+    "/home_promotions/{promoId}": {
+      "schema": { "$ref": "#/entities/HomePromoAd" },
+      "description": "Owner-configured Homepage promotion banners and video ads"
+    },
+    "/platform_config/{configId}": {
+      "schema": { "$ref": "#/entities/PlatformFeatureConfig" },
+      "description": "Master platform feature switches (global document)"
+    },
+    "/search_config/{configId}": {
+      "schema": { "$ref": "#/entities/SearchSystemConfig" },
+      "description": "Owner search system settings (global document)"
+    },
+    "/cloud_telemetry/{logId}": {
+      "schema": { "$ref": "#/entities/CloudTelemetryLog" },
+      "description": "Owner-only Cloud and Database diagnostic logs"
+    },
+    "/ai_action_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AiActionAuditLog" },
+      "description": "Owner-only immutable AI permission audit logs"
+    },
+    "/payment_system_config/{configId}": {
+      "schema": { "$ref": "#/entities/PaymentSystemConfig" },
+      "description": "Global creator payment thresholds and gateways"
+    },
+    "/creator_payment_accounts/{accountId}": {
+      "schema": { "$ref": "#/entities/CreatorPaymentAccount" },
+      "description": "Creator payout accounts isolated per owner"
+    },
+    "/creator_payout_transactions/{payoutId}": {
+      "schema": { "$ref": "#/entities/CreatorPayoutTransaction" },
+      "description": "Monthly creator payout records"
+    },
+    "/payment_complaints/{complaintId}": {
+      "schema": { "$ref": "#/entities/PaymentComplaint" },
+      "description": "Creator payment support complaints"
+    },
+    "/payment_audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/PaymentAuditLog" },
+      "description": "Immutable financial audit trail"
+    },
+    "/time_management_config/{configId}": {
+      "schema": { "$ref": "#/entities/TimeManagementConfig" },
+      "description": "Owner time management feature flags"
+    },
+    "/user_time_profiles/{userId}": {
+      "schema": { "$ref": "#/entities/UserTimeProfile" },
+      "description": "Strictly user-isolated time preferences"
+    },
+    "/user_time_items/{itemId}": {
+      "schema": { "$ref": "#/entities/UserTimeItem" },
+      "description": "Strictly user-isolated time tasks and routines"
+    },
+    "/user_time_daily_logs/{logId}": {
+      "schema": { "$ref": "#/entities/UserTimeDailyLog" },
+      "description": "Strictly user-isolated 7-day rolling usage logs"
+    },
+    "/user_focus_sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/UserFocusSession" },
+      "description": "Strictly user-isolated focus sessions"
+    },
+    "/news_promotions/{newsId}": {
+      "schema": { "$ref": "#/entities/NewsPromotion" },
+      "description": "Owner-published news ticker entries"
+    },
+    "/ad_campaigns/{campaignId}": {
+      "schema": { "$ref": "#/entities/AdCampaign" },
+      "description": "Ad campaigns and delivery metrics"
+    },
+    "/ad_packages/{packageId}": {
+      "schema": { "$ref": "#/entities/AdPackage" },
+      "description": "Ad pricing packages"
+    },
+    "/ad_platform_config/{configId}": {
+      "schema": { "$ref": "#/entities/AdPlatformConfig" },
+      "description": "Global Ads Control Center rules"
+    },
+    "/auth_country_rules/{isoCode}": {
+      "schema": { "$ref": "#/entities/AuthCountryRule" },
+      "description": "Country-level OTP delivery availability rules"
+    },
+    "/auth_otp_delivery_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuthOtpDeliveryLog" },
+      "description": "Immutable OTP dispatch status and real cost logs"
+    },
+    "/trusted_auth_devices/{trustId}": {
+      "schema": { "$ref": "#/entities/TrustedAuthDevice" },
+      "description": "User-isolated trusted devices for new-device OTP challenge"
+    }
+  }
+}

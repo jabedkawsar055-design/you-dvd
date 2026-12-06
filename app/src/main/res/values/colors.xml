@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="brand_vibrant_purple">#FF8B2CFF</color>
+    <color name="brand_neon_magenta">#FFE024FF</color>
+    <color name="brand_electric_blue">#FF2563FF</color>
+    <color name="brand_cyan">#FF00E5FF</color>
+    <color name="brand_silver_white">#FFF2F5FF</color>
+    <color name="brand_deep_black">#FF05050A</color>
+    <color name="black">#FF05050A</color>
+    <color name="white">#FFFFFFFF</color>
+</resources>
